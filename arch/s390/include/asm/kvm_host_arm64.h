@@ -39,6 +39,7 @@ bool cpus_have_final_cap(unsigned int num);
 /* GICv2 maximum  TODO change with in-kernel gic support*/
 #define KVM_MAX_VCPUS 8
 #define __KVM_HAVE_VCPU_RUN_PID_CHANGE
+#define __KVM_HAVE_IRQ_LINE
 
 #define KVM_S390_ARM64_IMPL_FEATURES (			\
 	 BIT(KVM_ARM_VCPU_PTRAUTH_ADDRESS)	|	\

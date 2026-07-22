@@ -125,6 +125,7 @@ static inline void kvm_reset_fpsimd(struct kvm_vcpu *vcpu)
 	vcpu->arch.sae_block.fpcr = 0;
 }
 
+void vcpu_reset_hcr(struct kvm_vcpu *vcpu);
 void vcpu_reset_hcrx(struct kvm_vcpu *vcpu);
 
 static inline bool is_hyp_ctxt(const struct kvm_vcpu *vcpu)

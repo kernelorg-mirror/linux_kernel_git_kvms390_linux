@@ -59,6 +59,7 @@ int kvm_vm_ioctl_check_extension(struct kvm *kvm, long ext)
 	case KVM_CAP_MP_STATE:
 	case KVM_CAP_ARM_PSCI:
 	case KVM_CAP_ARM_PSCI_0_2:
+	case KVM_CAP_ARM_USER_IRQ:
 		ret = 1;
 		break;
 	case KVM_CAP_ARM_SVE:
@@ -319,7 +320,12 @@ int kvm_arch_vcpu_ioctl_set_mpstate(struct kvm_vcpu *vcpu,
 
 int kvm_arch_vcpu_runnable(struct kvm_vcpu *vcpu)
 {
-	return 0;
+	int irq_lines = vcpu->arch.hcr_el2 & (HCR_EL2_VI | HCR_EL2_VF | HCR_EL2_VSE);
+
+	irq_lines |= (!irqchip_in_kernel(vcpu->kvm) &&
+		      kvm_timer_should_notify_user(vcpu));
+
+	return irq_lines && vcpu_can_run(vcpu);
 }
 
 static unsigned long system_supported_vcpu_features(struct kvm_vcpu *vcpu)
@@ -475,6 +481,13 @@ static int kvm_arch_vcpu_ioctl_vcpu_init(struct kvm_vcpu *vcpu,
 	if (ret)
 		return ret;
 
+	/*
+	 * Only KVM_ARM_VCPU_INIT ioctl rebuilds hcr_el2. The PSCI CPU_ON
+	 * reset must preserve it so that the interrupt lines asserted via
+	 * KVM_IRQ_LINE (VI/VF/VSE) survive.
+	 */
+	vcpu_reset_hcr(vcpu);
+
 	scoped_guard(spinlock, &vcpu->arch.mp_state_lock) {
 		if (power_off)
 			__kvm_arm_vcpu_power_off(vcpu, KVM_MP_STATE_STOPPED);
@@ -488,8 +501,38 @@ static int kvm_arch_vcpu_ioctl_vcpu_init(struct kvm_vcpu *vcpu,
 int kvm_vm_ioctl_irq_line(struct kvm *kvm, struct kvm_irq_level *irq_level,
 			  bool line_status)
 {
-	/* stub for now*/
-	return -EINVAL;
+	u32 irq = irq_level->irq;
+	unsigned int irq_type, vcpu_id, irq_num;
+	struct kvm_vcpu *vcpu = NULL;
+	bool level = irq_level->level;
+
+	irq_type = (irq >> KVM_ARM_IRQ_TYPE_SHIFT) & KVM_ARM_IRQ_TYPE_MASK;
+	vcpu_id = (irq >> KVM_ARM_IRQ_VCPU_SHIFT) & KVM_ARM_IRQ_VCPU_MASK;
+	vcpu_id += ((irq >> KVM_ARM_IRQ_VCPU2_SHIFT) & KVM_ARM_IRQ_VCPU2_MASK) * (KVM_ARM_IRQ_VCPU_MASK + 1);
+	irq_num = (irq >> KVM_ARM_IRQ_NUM_SHIFT) & KVM_ARM_IRQ_NUM_MASK;
+
+	trace_kvm_irq_line(irq_type, vcpu_id, irq_num, irq_level->level);
+
+	switch (irq_type) {
+	case KVM_ARM_IRQ_TYPE_CPU:
+		if (irqchip_in_kernel(kvm))
+			return -ENXIO;
+
+		vcpu = kvm_get_vcpu_by_id(kvm, vcpu_id);
+		if (!vcpu)
+			return -EINVAL;
+
+		if (irq_num > KVM_ARM_IRQ_CPU_FIQ)
+			return -EINVAL;
+
+		return vcpu_interrupt_line(vcpu, irq_num, level);
+	/* no in kernel gic */
+	case KVM_ARM_IRQ_TYPE_PPI:
+	case KVM_ARM_IRQ_TYPE_SPI:
+		return -ENXIO;
+	default:
+		return -EINVAL;
+	}
 }
 
 static noinstr void arm_vcpu_enter_exit(phys_addr_t sae_block)

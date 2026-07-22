@@ -23,7 +23,7 @@ bool kvm_arm_vcpu_is_finalized(struct kvm_vcpu *vcpu)
 	return true;
 }
 
-static inline void vcpu_reset_hcr(struct kvm_vcpu *vcpu)
+void vcpu_reset_hcr(struct kvm_vcpu *vcpu)
 {
 	vcpu->arch.hcr_el2 = HCR_EL2_E2H | HCR_EL2_RW | HCR_EL2_AMO |
 			     HCR_EL2_IMO | HCR_EL2_FMO | HCR_EL2_PTW;
@@ -105,11 +105,13 @@ void kvm_reset_vcpu(struct kvm_vcpu *vcpu)
 	kvm_timer_vcpu_reset(vcpu);
 
 	/* Reset special registers */
-	vcpu_reset_hcr(vcpu);
 	vcpu_reset_hcrx(vcpu);
 	vcpu_reset_cptr(vcpu);
 	vcpu_reset_cnthctl(vcpu);
 	vcpu_reset_icc(vcpu);
+
+	/* Discard a pending SError */
+	vcpu->arch.hcr_el2 &= ~HCR_EL2_VSE;
 
 	if (reset_state.reset) {
 		/* The guest found the shoot yourself in the foot button */
