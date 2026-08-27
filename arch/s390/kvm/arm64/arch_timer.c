@@ -173,6 +173,8 @@ void kvm_timer_vcpu_load(struct kvm_vcpu *vcpu)
 
 	kvm_timer_unblocking(vcpu);
 
+	vcpu->arch.sae_block.gpto = vcpu->kvm->arch.epd;
+
 	for (int timerid = 0; timerid < nr_timers(vcpu); timerid++) {
 		ctxt = vcpu_get_timer(vcpu, timerid);
 		ctxt->loaded = true;

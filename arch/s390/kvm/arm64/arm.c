@@ -27,6 +27,8 @@
 #include "handle_exit.h"
 #include "qaaf.h"
 
+#include <kvm/arm_arch_timer.h>
+
 #define CREATE_TRACE_POINTS
 #include "trace.h"
 
@@ -215,6 +217,8 @@ int kvm_arch_vcpu_create(struct kvm_vcpu *vcpu)
 	/* Force users to call KVM_ARM_VCPU_INIT */
 	vcpu_clear_flag(vcpu, VCPU_INITIALIZED);
 
+	kvm_timer_vcpu_init(vcpu);
+
 	vcpu->arch.mc = kvm_s390_new_mmu_cache();
 	if (!vcpu->arch.mc)
 		return -ENOMEM;
@@ -244,6 +248,7 @@ void kvm_arch_vcpu_postcreate(struct kvm_vcpu *vcpu)
 void kvm_arch_vcpu_destroy(struct kvm_vcpu *vcpu)
 {
 	kfree(vcpu->arch.ccsidr);
+	kvm_timer_vcpu_terminate(vcpu);
 	kvm_s390_free_mmu_cache(vcpu->arch.mc);
 
 	VCPU_EVENT(vcpu, 3, "%s", "free cpu");
@@ -263,6 +268,7 @@ void kvm_arch_vcpu_load(struct kvm_vcpu *vcpu, int cpu)
 	lasrm(&vcpu->arch.save_area);
 
 	vcpu->arch.sae_block.gpto = vcpu->kvm->arch.epd;
+	kvm_timer_vcpu_load(vcpu);
 
 	vcpu_set_pauth_traps(vcpu);
 
@@ -272,6 +278,8 @@ void kvm_arch_vcpu_load(struct kvm_vcpu *vcpu, int cpu)
 
 void kvm_arch_vcpu_put(struct kvm_vcpu *vcpu)
 {
+	kvm_timer_vcpu_put(vcpu);
+
 	stiasrm(&vcpu->arch.save_area);
 
 	vcpu->cpu = -1;
@@ -528,6 +536,26 @@ static void kvm_arm_save_shadowed_regs(struct kvm_vcpu *vcpu)
 	vcpu->arch.ctxt.cntv_cval_el0 = _vcpu_read_sys_reg(vcpu, SYS_CNTV_CVAL_EL0);
 }
 
+/*
+ * kvm_vcpu_exit_request - returns true if the VCPU should *not* enter the guest
+ * @vcpu:	The VCPU pointer
+ * @ret:	Exit reason to be propagated to userspace
+ *
+ */
+static bool kvm_vcpu_exit_request(struct kvm_vcpu *vcpu, int *ret)
+{
+	if (unlikely(!irqchip_in_kernel(vcpu->kvm))) {
+		if (unlikely(kvm_timer_update_run(vcpu))) {
+			*ret = -EINTR;
+			vcpu->run->exit_reason = KVM_EXIT_INTR;
+			return true;
+		}
+	}
+
+	return kvm_request_pending(vcpu) ||
+	       xfer_to_guest_mode_work_pending();
+}
+
 /** kvm_arch_vcpu_ioctl_run() - run arm64 vCPU
  *
  * Execute arm64 guest instructions using SAE.
@@ -587,8 +615,7 @@ int kvm_arch_vcpu_ioctl_run(struct kvm_vcpu *vcpu)
 		 */
 		smp_store_mb(vcpu->mode, IN_GUEST_MODE);
 
-		if (ret <= 0 || kvm_request_pending(vcpu) ||
-		    xfer_to_guest_mode_work_pending()) {
+		if (ret <= 0 || kvm_vcpu_exit_request(vcpu, &ret)) {
 			vcpu->mode = OUTSIDE_GUEST_MODE;
 			local_irq_enable();
 			continue;
@@ -610,6 +637,10 @@ int kvm_arch_vcpu_ioctl_run(struct kvm_vcpu *vcpu)
 
 		ret = handle_exit(vcpu);
 	}
+
+	/* Tell userspace about in-kernel device output levels */
+	if (!irqchip_in_kernel(vcpu->kvm))
+		kvm_timer_update_run(vcpu);
 
 	kvm_sigset_deactivate(vcpu);
 out:

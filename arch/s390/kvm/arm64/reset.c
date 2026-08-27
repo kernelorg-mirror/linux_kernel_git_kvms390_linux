@@ -101,6 +101,7 @@ void kvm_reset_vcpu(struct kvm_vcpu *vcpu)
 
 	kvm_reset_vcpu_core(vcpu);
 	kvm_reset_sys_regs(vcpu);
+	kvm_timer_vcpu_reset(vcpu);
 
 	/* Reset special registers */
 	vcpu_reset_hcr(vcpu);

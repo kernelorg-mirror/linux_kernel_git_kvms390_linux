@@ -97,6 +97,8 @@ int handle_exit(struct kvm_vcpu *vcpu)
 	case SAE_ICPTR_SYNCHRONOUS_EXCEPTION:
 		ret = handle_trap_exceptions(vcpu);
 		break;
+	case SAE_ICPTR_TIMER:
+		break;
 	default:
 		vcpu->run->exit_reason = KVM_EXIT_FAIL_ENTRY;
 		ret = 0;
