@@ -30,7 +30,8 @@ static inline void vcpu_reset_hcr(struct kvm_vcpu *vcpu)
 	/* traps */
 	vcpu->arch.hcr_el2 |= HCR_EL2_TSC | HCR_EL2_TID1 | HCR_EL2_TID2 |
 			      HCR_EL2_TID3 | HCR_EL2_TID4 | HCR_EL2_TID5 |
-			      HCR_EL2_TIDCP | HCR_EL2_TLOR;
+			      HCR_EL2_TIDCP | HCR_EL2_TLOR |
+			      HCR_EL2_TWI | HCR_EL2_TWE;
 }
 
 void vcpu_reset_hcrx(struct kvm_vcpu *vcpu)
