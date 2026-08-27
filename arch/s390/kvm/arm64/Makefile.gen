@@ -5,6 +5,7 @@
 
 # List of ARM64 C files to extract
 ARM64_CFILES := \
+	arch_timer.c \
 	arm.c \
 	guest.c \
 	hypercalls.c \

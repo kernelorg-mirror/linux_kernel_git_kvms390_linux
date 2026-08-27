@@ -127,6 +127,11 @@ static inline void kvm_reset_fpsimd(struct kvm_vcpu *vcpu)
 
 void vcpu_reset_hcrx(struct kvm_vcpu *vcpu);
 
+static inline bool is_hyp_ctxt(const struct kvm_vcpu *vcpu)
+{
+	return false;
+}
+
 #include <arm64/kvm_emulate-gen.h>
 
 #endif /* __S390_ARM64_KVM_EMULATE_H__ */

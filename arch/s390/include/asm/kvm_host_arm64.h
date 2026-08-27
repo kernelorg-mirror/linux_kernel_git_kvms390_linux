@@ -135,6 +135,8 @@ struct kvm_vcpu_arch {
 		u64 last_steal;
 		gpa_t base;
 	} steal;
+
+	struct arch_timer_cpu timer_cpu;
 };
 
 struct kvm_vcpu_stat {

@@ -897,11 +897,6 @@ int kvm_set_routing_entry(struct kvm *kvm,
 	return -EINVAL;
 }
 
-int kvm_cpu_has_pending_timer(struct kvm_vcpu *vcpu)
-{
-	return 0;
-}
-
 long kvm_arch_vcpu_unlocked_ioctl(struct file *filp, unsigned int ioctl,
 				  unsigned long arg)
 {
