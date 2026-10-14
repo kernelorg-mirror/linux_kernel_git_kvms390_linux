@@ -9,6 +9,8 @@
 
 #include "feature.h"
 
+#include <kvm/arm_hypercalls.h>
+
 #define SVE_VQ_MIN	__SVE_VQ_MIN
 #define SVE_NUM_ZREGS	KVM_ARM64_SVE_NUM_ZREGS
 #define SVE_NUM_PREGS	KVM_ARM64_SVE_NUM_PREGS
@@ -306,6 +308,11 @@ int kvm_arm_copy_reg_indices(struct kvm_vcpu *vcpu, u64 __user *uindices)
 		return ret;
 	uindices += ret;
 
+	ret = kvm_arm_copy_fw_reg_indices(vcpu, uindices);
+	if (ret < 0)
+		return ret;
+	uindices += kvm_arm_get_fw_num_regs(vcpu);
+
 	return kvm_arm_copy_sys_reg_indices(vcpu, uindices);
 }
 
@@ -315,6 +322,7 @@ unsigned long kvm_arm_num_regs(struct kvm_vcpu *vcpu)
 
 	num += num_sve_regs(vcpu);
 	num += kvm_arm_num_sys_reg_descs(vcpu);
+	num += kvm_arm_get_fw_num_regs(vcpu);
 	return num;
 }
 
@@ -327,6 +335,9 @@ int kvm_arm_get_reg(struct kvm_vcpu *vcpu, const struct kvm_one_reg *reg)
 	switch (reg->id & KVM_REG_ARM_COPROC_MASK) {
 	case KVM_REG_ARM_CORE:
 		return get_core_reg(vcpu, reg);
+	case KVM_REG_ARM_FW:
+	case KVM_REG_ARM_FW_FEAT_BMAP:
+		return kvm_arm_get_fw_reg(vcpu, reg);
 	case KVM_REG_ARM64_SVE:
 		return get_sve_reg(vcpu, reg);
 	default:
@@ -343,6 +354,9 @@ int kvm_arm_set_reg(struct kvm_vcpu *vcpu, const struct kvm_one_reg *reg)
 	switch (reg->id & KVM_REG_ARM_COPROC_MASK) {
 	case KVM_REG_ARM_CORE:
 		return set_core_reg(vcpu, reg);
+	case KVM_REG_ARM_FW:
+	case KVM_REG_ARM_FW_FEAT_BMAP:
+		return kvm_arm_set_fw_reg(vcpu, reg);
 	case KVM_REG_ARM64_SVE:
 		return set_sve_reg(vcpu, reg);
 	default:
