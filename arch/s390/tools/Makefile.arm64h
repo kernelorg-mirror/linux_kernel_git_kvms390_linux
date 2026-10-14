@@ -23,7 +23,9 @@ ARM64_SHARED_HEADERS := \
 	kvm_arm.h \
 	kvm_emulate-gen.h \
 	kvm_host.h \
+	kvm_mmu.h \
 	ptrace-gen.h \
+	pvclock-abi.h \
 	sysreg-gen.h \
 	spectre.h \
 	kvm:sys_regs-gen.h \

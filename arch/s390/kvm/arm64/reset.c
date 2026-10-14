@@ -110,6 +110,10 @@ void kvm_reset_vcpu(struct kvm_vcpu *vcpu)
 	vcpu_reset_icc(vcpu);
 
 	if (reset_state.reset) {
+		/* The guest found the shoot yourself in the foot button */
+		if (reset_state.be)
+			kvm_vm_dead(vcpu->kvm);
+
 		*vcpu_pc(vcpu) = reset_state.pc;
 		vcpu_clear_flag(vcpu, PENDING_EXCEPTION);
 		vcpu_clear_flag(vcpu, EXCEPT_MASK);

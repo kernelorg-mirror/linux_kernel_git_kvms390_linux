@@ -17,6 +17,8 @@
 #include <arm64/sysreg.h>
 #include <arm64/sys_regs.h>
 
+#include <kvm/arm_hypercalls.h>
+
 #include <gmap.h>
 #include <kvm_mmu.h>
 
@@ -44,7 +46,7 @@ int kvm_vm_ioctl_check_extension(struct kvm *kvm, long ext)
 	case KVM_CAP_NR_VCPUS:
 	case KVM_CAP_MAX_VCPUS:
 	case KVM_CAP_MAX_VCPU_ID:
-		ret = KVM_MAX_VCPUS;
+		ret = min(kvm_sae_max_vcpus(), KVM_MAX_VCPUS);
 		break;
 	case KVM_CAP_ARM_VM_IPA_SIZE:
 		ret = get_kvm_ipa_limit();
@@ -53,6 +55,8 @@ int kvm_vm_ioctl_check_extension(struct kvm *kvm, long ext)
 	case KVM_CAP_PRE_FAULT_MEMORY:
 	case KVM_CAP_ONE_REG:
 	case KVM_CAP_MP_STATE:
+	case KVM_CAP_ARM_PSCI:
+	case KVM_CAP_ARM_PSCI_0_2:
 		ret = 1;
 		break;
 	case KVM_CAP_ARM_SVE:
@@ -61,6 +65,9 @@ int kvm_vm_ioctl_check_extension(struct kvm *kvm, long ext)
 	case KVM_CAP_ARM_PTRAUTH_ADDRESS:
 	case KVM_CAP_ARM_PTRAUTH_GENERIC:
 		ret = kvm_has_full_ptr_auth();
+		break;
+	case KVM_CAP_STEAL_TIME:
+		ret = kvm_arm_pvtime_supported(kvm);
 		break;
 	default:
 		ret = 0;
@@ -154,6 +161,8 @@ int kvm_arch_init_vm(struct kvm *kvm, unsigned long type)
 
 	kvm->arch.epd = ptff_qagto(0);
 
+	kvm_arm_init_hypercalls(kvm);
+
 	VM_EVENT(kvm, 3, "vm created with type %lu", type);
 	return 0;
 
@@ -180,6 +189,7 @@ void kvm_arch_destroy_vm(struct kvm *kvm)
 	kvm_destroy_vcpus(kvm);
 	debug_unregister(kvm->arch.dbf);
 	kvm->arch.gmap = gmap_put(kvm->arch.gmap);
+	kvm_arm_teardown_hypercalls(kvm);
 }
 
 u32 get_kvm_ipa_limit(void)
@@ -189,6 +199,9 @@ u32 get_kvm_ipa_limit(void)
 
 int kvm_arch_vcpu_precreate(struct kvm *kvm, unsigned int id)
 {
+	if (id >= kvm->max_vcpus)
+		return -EINVAL;
+
 	return 0;
 }
 
@@ -215,6 +228,8 @@ int kvm_arch_vcpu_create(struct kvm_vcpu *vcpu)
 	sae_block->gpto = vcpu->kvm->arch.epd;
 
 	kvm_destroy_mpidr_data(vcpu->kvm);
+	kvm_arm_pvtime_vcpu_init(&vcpu->arch);
+
 	VM_EVENT(vcpu->kvm, 3,
 		 "create cpu %d at 0x%p, sae block at 0x%p, satellite at 0x%p",
 		 vcpu->vcpu_id, vcpu, &vcpu->arch.sae_block,
@@ -250,6 +265,9 @@ void kvm_arch_vcpu_load(struct kvm_vcpu *vcpu, int cpu)
 	vcpu->arch.sae_block.gpto = vcpu->kvm->arch.epd;
 
 	vcpu_set_pauth_traps(vcpu);
+
+	if (kvm_arm_is_pvtime_enabled(&vcpu->arch))
+		kvm_make_request(KVM_REQ_RECORD_STEAL, vcpu);
 }
 
 void kvm_arch_vcpu_put(struct kvm_vcpu *vcpu)
@@ -362,6 +380,8 @@ static int check_vcpu_requests(struct kvm_vcpu *vcpu)
 	if (kvm_request_pending(vcpu)) {
 		if (kvm_test_request(KVM_REQ_VM_DEAD, vcpu))
 			return -EIO;
+		if (kvm_check_request(KVM_REQ_SLEEP, vcpu))
+			kvm_vcpu_sleep(vcpu);
 		if (kvm_check_request(KVM_REQ_VCPU_RESET, vcpu))
 			kvm_reset_vcpu(vcpu);
 		/*
@@ -372,6 +392,12 @@ static int check_vcpu_requests(struct kvm_vcpu *vcpu)
 
 		if (kvm_check_request(KVM_REQ_TLB_FLUSH, vcpu))
 			asce_flush_tlb(vcpu->kvm->arch.gmap->asce);
+
+		if (kvm_check_request(KVM_REQ_RECORD_STEAL, vcpu))
+			kvm_update_stolen_time(vcpu);
+
+		if (kvm_check_request(KVM_REQ_SUSPEND, vcpu))
+			return kvm_vcpu_suspend(vcpu);
 	}
 
 	return 1;
@@ -604,6 +630,9 @@ static int kvm_arm_vcpu_set_attr(struct kvm_vcpu *vcpu,
 	int ret;
 
 	switch (attr->group) {
+	case KVM_ARM_VCPU_PVTIME_CTRL:
+		ret = kvm_arm_pvtime_set_attr(vcpu, attr);
+		break;
 	default:
 		ret = -ENXIO;
 		break;
@@ -618,6 +647,9 @@ static int kvm_arm_vcpu_get_attr(struct kvm_vcpu *vcpu,
 	int ret;
 
 	switch (attr->group) {
+	case KVM_ARM_VCPU_PVTIME_CTRL:
+		ret = kvm_arm_pvtime_get_attr(vcpu, attr);
+		break;
 	default:
 		ret = -ENXIO;
 		break;
@@ -632,6 +664,9 @@ static int kvm_arm_vcpu_has_attr(struct kvm_vcpu *vcpu,
 	int ret;
 
 	switch (attr->group) {
+	case KVM_ARM_VCPU_PVTIME_CTRL:
+		ret = kvm_arm_pvtime_has_attr(vcpu, attr);
+		break;
 	default:
 		ret = -ENXIO;
 		break;
@@ -788,9 +823,31 @@ bool kvm_test_age_gfn(struct kvm *kvm, struct kvm_gfn_range *range)
 		return dat_test_age_gfn(kvm->arch.gmap->asce, range->start, range->end);
 }
 
+static int kvm_vm_has_attr(struct kvm *kvm, struct kvm_device_attr *attr)
+{
+	switch (attr->group) {
+	case KVM_ARM_VM_SMCCC_CTRL:
+		return kvm_vm_smccc_has_attr(kvm, attr);
+	default:
+		return -ENXIO;
+	}
+}
+
+static int kvm_vm_set_attr(struct kvm *kvm, struct kvm_device_attr *attr)
+{
+	switch (attr->group) {
+	case KVM_ARM_VM_SMCCC_CTRL:
+		return kvm_vm_smccc_set_attr(kvm, attr);
+	default:
+		return -ENXIO;
+	}
+}
+
 int kvm_arch_vm_ioctl(struct file *filp, unsigned int ioctl, unsigned long arg)
 {
 	void __user *argp = (void __user *)arg;
+	struct kvm *kvm = filp->private_data;
+	struct kvm_device_attr attr;
 
 	switch (ioctl) {
 	case KVM_ARM_PREFERRED_TARGET: {
@@ -802,6 +859,19 @@ int kvm_arch_vm_ioctl(struct file *filp, unsigned int ioctl, unsigned long arg)
 			return -EFAULT;
 
 		return 0;
+	case KVM_HAS_DEVICE_ATTR: {
+		if (copy_from_user(&attr, argp, sizeof(attr)))
+			return -EFAULT;
+
+		return kvm_vm_has_attr(kvm, &attr);
+	}
+	case KVM_SET_DEVICE_ATTR: {
+		if (copy_from_user(&attr, argp, sizeof(attr)))
+			return -EFAULT;
+
+		return kvm_vm_set_attr(kvm, &attr);
+	}
+
 	}
 
 	default:

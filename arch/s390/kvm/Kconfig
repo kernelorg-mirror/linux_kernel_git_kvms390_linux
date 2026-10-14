@@ -29,6 +29,7 @@ config KVM
 	select VIRT_XFER_TO_GUEST_WORK
 	select KVM_MMU_LOCKLESS_AGING
 	select KVM_GENERIC_PRE_FAULT_MEMORY
+	select SCHED_INFO
 	help
 	  Enable support for hosting virtualized, hardware-accelerated
 	  virtual machines via two modules: kvm and kvm_arm64.

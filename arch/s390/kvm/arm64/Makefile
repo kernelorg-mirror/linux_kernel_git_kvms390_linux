@@ -15,13 +15,17 @@ kvm-arm64-local := \
 	feature.o \
 	guest.o \
 	handle_exit.o \
+	hypercalls.o \
 	inject_fault.o \
 	mmio.o \
 	mmu.o \
+	psci.o \
+	pvtime.o \
 	qaaf.o \
 	reset.o \
 	spectre.o \
-	sys_regs.o
+	sys_regs.o \
+	trng.o
 
 kvm-arm64-obj := $(kvm-arm64-local)
 kvm-arm64-obj += $(patsubst %.o,%-arm64.o,$(kvm-y))

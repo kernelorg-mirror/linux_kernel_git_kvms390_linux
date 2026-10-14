@@ -10,10 +10,13 @@
 
 #define vcpu_gp_regs(v)		((v)->arch.sae_block.gpr)
 enum vcpu_sysreg;
+struct kvm_arch;
+static inline bool __vcpu_has_feature(const struct kvm_arch *ka, int feature);
 
 #include <arm64/cputype.h>
 #include <arm64/kvm_host.h>
 #include <arm64/ptrace.h>
+#include <arm64/kvm_hyp.h>
 
 #include <asm/sae.h>
 
@@ -30,15 +33,19 @@ enum {
 
 bool cpus_have_final_cap(unsigned int num);
 
+#include <kvm/arm_arch_timer.h>
+
 #define KVM_HAVE_MMU_RWLOCK
-#define KVM_MAX_VCPUS 1
+/* GICv2 maximum  TODO change with in-kernel gic support*/
+#define KVM_MAX_VCPUS 8
 #define __KVM_HAVE_VCPU_RUN_PID_CHANGE
 
 #define KVM_S390_ARM64_IMPL_FEATURES (			\
 	 BIT(KVM_ARM_VCPU_PTRAUTH_ADDRESS)	|	\
 	 BIT(KVM_ARM_VCPU_PTRAUTH_GENERIC)	|	\
 	 BIT(KVM_ARM_VCPU_SVE)			|	\
-	 BIT(KVM_ARM_VCPU_POWER_OFF)			\
+	 BIT(KVM_ARM_VCPU_POWER_OFF)		|	\
+	 BIT(KVM_ARM_VCPU_PSCI_0_2)			\
 )
 #define KVM_HALT_POLL_NS_DEFAULT 50000
 
@@ -122,6 +129,12 @@ struct kvm_vcpu_arch {
 	struct kvm_s390_mmu_cache *mc;
 
 	void *debugfs_state_data;
+
+	/* Guest PV state */
+	struct {
+		u64 last_steal;
+		gpa_t base;
+	} steal;
 };
 
 struct kvm_vcpu_stat {
@@ -166,6 +179,12 @@ struct kvm_arch {
 
 	/* Per-VM ID register storage */
 	struct kvm_vm_id_regs id_regs;
+
+	/* Hypercall features firmware registers' descriptor */
+	struct kvm_smccc_features smccc_feat;
+	struct maple_tree smccc_filter;
+	/* Mandated version of PSCI */
+	u32 psci_version;
 
 	struct kvm_mpidr_data *mpidr_data;
 };
@@ -397,6 +416,16 @@ static __always_inline u64 *___ctxt_sys_reg(struct kvm_cpu_context *ctxt,
 
 void vcpu_write_host_sys_reg(struct kvm_vcpu *vcpu, u64 val, int reg);
 u64 vcpu_read_host_sys_reg(const struct kvm_vcpu *vcpu, int reg);
+
+static inline void kvm_arm_pvtime_vcpu_init(struct kvm_vcpu_arch *vcpu_arch)
+{
+	vcpu_arch->steal.base = INVALID_GPA;
+}
+
+static inline bool kvm_arm_is_pvtime_enabled(struct kvm_vcpu_arch *vcpu_arch)
+{
+	return (vcpu_arch->steal.base != INVALID_GPA);
+}
 
 #define kvm_debug_handle_oslar(_v, _val) /* debug not implemented yet*/
 
