@@ -4,7 +4,10 @@
 #ifndef __KVM_ARM_HYPERCALLS_H
 #define __KVM_ARM_HYPERCALLS_H
 
+/* s390 provides its own header view */
+#ifndef __s390__
 #include <asm/kvm_emulate.h>
+#endif // !__s390__
 
 int kvm_smccc_call_handler(struct kvm_vcpu *vcpu);
 

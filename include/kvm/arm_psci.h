@@ -10,7 +10,10 @@
 #include <linux/kvm_host.h>
 #include <uapi/linux/psci.h>
 
+/* s390 provides its own header view */
+#ifndef __s390__
 #include <asm/kvm_emulate.h>
+#endif // !__s390__
 
 #define KVM_ARM_PSCI_0_1	PSCI_VERSION(0, 1)
 #define KVM_ARM_PSCI_0_2	PSCI_VERSION(0, 2)
