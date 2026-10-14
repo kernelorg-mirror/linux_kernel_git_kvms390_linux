@@ -52,6 +52,7 @@ int kvm_vm_ioctl_check_extension(struct kvm *kvm, long ext)
 	case KVM_CAP_IOEVENTFD:
 	case KVM_CAP_PRE_FAULT_MEMORY:
 	case KVM_CAP_ONE_REG:
+	case KVM_CAP_MP_STATE:
 		ret = 1;
 		break;
 	case KVM_CAP_ARM_SVE:
@@ -175,6 +176,7 @@ long kvm_arch_dev_ioctl(struct file *filp,
 
 void kvm_arch_destroy_vm(struct kvm *kvm)
 {
+	kvm_destroy_mpidr_data(kvm);
 	kvm_destroy_vcpus(kvm);
 	debug_unregister(kvm->arch.dbf);
 	kvm->arch.gmap = gmap_put(kvm->arch.gmap);
@@ -212,6 +214,7 @@ int kvm_arch_vcpu_create(struct kvm_vcpu *vcpu)
 	sae_block->save_area = virt_to_phys(save_area);
 	sae_block->gpto = vcpu->kvm->arch.epd;
 
+	kvm_destroy_mpidr_data(vcpu->kvm);
 	VM_EVENT(vcpu->kvm, 3,
 		 "create cpu %d at 0x%p, sae block at 0x%p, satellite at 0x%p",
 		 vcpu->vcpu_id, vcpu, &vcpu->arch.sae_block,
@@ -267,7 +270,25 @@ int kvm_arch_vcpu_ioctl_get_mpstate(struct kvm_vcpu *vcpu,
 int kvm_arch_vcpu_ioctl_set_mpstate(struct kvm_vcpu *vcpu,
 				    struct kvm_mp_state *mp_state)
 {
-	return -EINVAL;
+	int ret = 0;
+
+	scoped_guard(spinlock, &vcpu->arch.mp_state_lock) {
+		switch (mp_state->mp_state) {
+		case KVM_MP_STATE_RUNNABLE:
+			WRITE_ONCE(vcpu->arch.mp_state, *mp_state);
+			break;
+		case KVM_MP_STATE_STOPPED:
+			__kvm_arm_vcpu_power_off(vcpu, KVM_MP_STATE_STOPPED);
+			break;
+		case KVM_MP_STATE_SUSPENDED:
+			kvm_arm_vcpu_suspend(vcpu);
+			break;
+		default:
+			ret = -EINVAL;
+		}
+	}
+
+	return ret;
 }
 
 int kvm_arch_vcpu_runnable(struct kvm_vcpu *vcpu)
@@ -308,6 +329,8 @@ int kvm_arch_vcpu_run_pid_change(struct kvm_vcpu *vcpu)
 
 	if (likely(READ_ONCE(vcpu->pid)))
 		return 0;
+
+	kvm_init_mpidr_data(kvm);
 
 	ret = kvm_vcpu_finalize_sys_regs(vcpu);
 	if (ret)
@@ -403,16 +426,26 @@ static int kvm_arch_vcpu_ioctl_vcpu_init(struct kvm_vcpu *vcpu,
 {
 	struct kvm_sae_save_area *save_area = &vcpu->arch.save_area;
 	struct kvm_sae_block *sae_block = &vcpu->arch.sae_block;
+	bool power_off = false;
 	int ret;
 
 	sae_block->save_area = virt_to_phys(save_area);
+
+	/* Limit KVM_ARM_VCPU_POWER_OFF's scope to a single KVM_ARM_VCPU_INIT call */
+	if (init->features[0] & BIT(KVM_ARM_VCPU_POWER_OFF)) {
+		init->features[0] &= ~BIT(KVM_ARM_VCPU_POWER_OFF);
+		power_off = true;
+	}
 
 	ret = kvm_vcpu_set_target(vcpu, init);
 	if (ret)
 		return ret;
 
 	scoped_guard(spinlock, &vcpu->arch.mp_state_lock) {
-		WRITE_ONCE(vcpu->arch.mp_state.mp_state, KVM_MP_STATE_RUNNABLE);
+		if (power_off)
+			__kvm_arm_vcpu_power_off(vcpu, KVM_MP_STATE_STOPPED);
+		else
+			WRITE_ONCE(vcpu->arch.mp_state.mp_state, KVM_MP_STATE_RUNNABLE);
 	}
 
 	return 0;

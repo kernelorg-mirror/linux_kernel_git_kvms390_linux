@@ -37,7 +37,8 @@ bool cpus_have_final_cap(unsigned int num);
 #define KVM_S390_ARM64_IMPL_FEATURES (			\
 	 BIT(KVM_ARM_VCPU_PTRAUTH_ADDRESS)	|	\
 	 BIT(KVM_ARM_VCPU_PTRAUTH_GENERIC)	|	\
-	 BIT(KVM_ARM_VCPU_SVE)				\
+	 BIT(KVM_ARM_VCPU_SVE)			|	\
+	 BIT(KVM_ARM_VCPU_POWER_OFF)			\
 )
 #define KVM_HALT_POLL_NS_DEFAULT 50000
 
