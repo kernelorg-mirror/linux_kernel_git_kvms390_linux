@@ -10,6 +10,7 @@
 
 #include <kvm/arm_hypercalls.h>
 
+#if ARM64_S390_COMMON == 1
 void kvm_update_stolen_time(struct kvm_vcpu *vcpu)
 {
 	struct kvm *kvm = vcpu->kvm;
@@ -131,3 +132,4 @@ int kvm_arm_pvtime_has_attr(struct kvm_vcpu *vcpu,
 	}
 	return -ENXIO;
 }
+#endif /* ARM64_S390_COMMON == 1 */

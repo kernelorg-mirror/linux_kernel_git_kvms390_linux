@@ -16,6 +16,7 @@
 #include <kvm/arm_psci.h>
 #include <kvm/arm_hypercalls.h>
 
+#if ARM64_S390_COMMON == 1
 /*
  * This is an implementation of the Power State Coordination Interface
  * as described in ARM document number ARM DEN 0022A.
@@ -484,3 +485,5 @@ int kvm_psci_call(struct kvm_vcpu *vcpu)
 		return 1;
 	}
 }
+
+#endif /* ARM64_S390_COMMON == 1 */

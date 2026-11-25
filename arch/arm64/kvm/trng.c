@@ -8,6 +8,7 @@
 
 #include <kvm/arm_hypercalls.h>
 
+#if ARM64_S390_COMMON == 1
 #define ARM_SMCCC_TRNG_VERSION_1_0	0x10000UL
 
 /* Those values are deliberately separate from the generic SMCCC definitions. */
@@ -83,3 +84,4 @@ int kvm_trng_call(struct kvm_vcpu *vcpu)
 	smccc_set_retval(vcpu, val, 0, 0, 0);
 	return 1;
 }
+#endif /* ARM64_S390_COMMON == 1 */

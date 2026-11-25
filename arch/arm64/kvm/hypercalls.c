@@ -67,6 +67,8 @@ static void kvm_ptp_get_time(struct kvm_vcpu *vcpu, u64 *val)
 	val[3] = lower_32_bits(cycles);
 }
 
+#if ARM64_S390_COMMON == 1
+
 static bool kvm_smccc_default_allowed(u32 func_id)
 {
 	switch (func_id) {
@@ -691,3 +693,5 @@ int kvm_vm_smccc_set_attr(struct kvm *kvm, struct kvm_device_attr *attr)
 		return -ENXIO;
 	}
 }
+
+#endif /* ARM64_S390_COMMON == 1 */

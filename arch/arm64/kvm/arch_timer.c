@@ -248,6 +248,8 @@ static bool vcpu_has_wfit_active(struct kvm_vcpu *vcpu)
 		vcpu_get_flag(vcpu, IN_WFIT));
 }
 
+#if ARM64_S390_COMMON == 1
+
 static int nr_timers(struct kvm_vcpu *vcpu)
 {
 	if (!vcpu_has_nv(vcpu))
@@ -313,6 +315,8 @@ static u64 kvm_timer_earliest_exp(struct kvm_vcpu *vcpu)
 
 	return min_delta;
 }
+
+#endif /* ARM64_S390_COMMON == 1 */
 
 static enum hrtimer_restart kvm_bg_timer_expire(struct hrtimer *hrt)
 {
@@ -406,6 +410,8 @@ static bool kvm_timer_pending(struct arch_timer_context *timer_ctx)
 	return cval <= now;
 }
 
+#if ARM64_S390_COMMON == 1
+
 int kvm_cpu_has_pending_timer(struct kvm_vcpu *vcpu)
 {
 	return vcpu_has_wfit_active(vcpu) && wfit_delay_ns(vcpu) == 0;
@@ -450,6 +456,8 @@ void kvm_timer_vcpu_terminate(struct kvm_vcpu *vcpu)
 
 	soft_timer_cancel(&timer->bg_timer);
 }
+
+#endif /* ARM64_S390_COMMON == 1 */
 
 static void kvm_timer_update_status(struct arch_timer_context *ctx, bool level)
 {

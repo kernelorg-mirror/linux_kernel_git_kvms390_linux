@@ -318,6 +318,7 @@ void kvm_arch_create_vm_debugfs(struct kvm *kvm)
 	kvm_s2_ptdump_create_debugfs(kvm);
 }
 
+#if ARM64_S390_COMMON == 1
 static void kvm_destroy_mpidr_data(struct kvm *kvm)
 {
 	struct kvm_mpidr_data *data;
@@ -334,6 +335,7 @@ static void kvm_destroy_mpidr_data(struct kvm *kvm)
 
 	mutex_unlock(&kvm->arch.config_lock);
 }
+#endif /* ARM64_S390_COMMON == 1 */
 
 /**
  * kvm_arch_destroy_vm - destroy the VM data structure
@@ -865,6 +867,7 @@ void kvm_arch_vcpu_put(struct kvm_vcpu *vcpu)
 	vcpu->cpu = -1;
 }
 
+#if ARM64_S390_COMMON == 1
 static void __kvm_arm_vcpu_power_off(struct kvm_vcpu *vcpu, u32 mp_state)
 {
 	WRITE_ONCE(vcpu->arch.mp_state.mp_state, mp_state);
@@ -911,6 +914,8 @@ bool kvm_pkvm_vcpu_is_powered_off(struct kvm_vcpu *vcpu)
 {
 	return READ_ONCE(vcpu->arch.mp_state.mp_state) == KVM_MP_STATE_UNINITIALIZED;
 }
+
+#endif /* ARM64_S390_COMMON == 1 */
 
 int kvm_arch_vcpu_ioctl_get_mpstate(struct kvm_vcpu *vcpu,
 				    struct kvm_mp_state *mp_state)
@@ -981,6 +986,7 @@ bool kvm_arch_vcpu_in_kernel(struct kvm_vcpu *vcpu)
 	return vcpu_mode_priv(vcpu);
 }
 
+#if ARM64_S390_COMMON == 1
 #ifdef CONFIG_GUEST_PERF_EVENTS
 unsigned long kvm_arch_vcpu_get_ip(struct kvm_vcpu *vcpu)
 {
@@ -1039,6 +1045,8 @@ static void kvm_init_mpidr_data(struct kvm *kvm)
 out:
 	mutex_unlock(&kvm->arch.config_lock);
 }
+
+#endif /* ARM64_S390_COMMON == 1 */
 
 /*
  * Handle both the initialisation that is being done when the vcpu is
@@ -1164,6 +1172,7 @@ void kvm_arm_resume_guest(struct kvm *kvm)
 		kvm_resume_vcpu(vcpu);
 }
 
+#if ARM64_S390_COMMON == 1
 static void kvm_vcpu_sleep(struct kvm_vcpu *vcpu)
 {
 	struct rcuwait *wait = kvm_arch_vcpu_get_wait(vcpu);
@@ -1249,6 +1258,7 @@ static int kvm_vcpu_suspend(struct kvm_vcpu *vcpu)
 	 */
 	return 1;
 }
+#endif /* ARM64_S390_COMMON == 1 */
 
 /**
  * check_vcpu_requests - check and handle pending vCPU requests
@@ -1607,6 +1617,7 @@ out:
 	return ret;
 }
 
+#if ARM64_S390_COMMON == 1
 static int vcpu_interrupt_line(struct kvm_vcpu *vcpu, int number, bool level)
 {
 	int bit_index;
@@ -1640,6 +1651,8 @@ static int vcpu_interrupt_line(struct kvm_vcpu *vcpu, int number, bool level)
 
 	return 0;
 }
+
+#endif /* ARM64_S390_COMMON == 1 */
 
 int kvm_vm_ioctl_irq_line(struct kvm *kvm, struct kvm_irq_level *irq_level,
 			  bool line_status)
@@ -3157,6 +3170,7 @@ out_err:
 	return err;
 }
 
+#if ARM64_S390_COMMON == 1
 struct kvm_vcpu *kvm_mpidr_to_vcpu(struct kvm *kvm, unsigned long mpidr)
 {
 	struct kvm_vcpu *vcpu = NULL;
@@ -3187,6 +3201,7 @@ struct kvm_vcpu *kvm_mpidr_to_vcpu(struct kvm *kvm, unsigned long mpidr)
 	}
 	return NULL;
 }
+#endif /* ARM64_S390_COMMON == 1 */
 
 bool kvm_arch_irqchip_in_kernel(struct kvm *kvm)
 {
