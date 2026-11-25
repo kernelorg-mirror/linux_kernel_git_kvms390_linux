@@ -297,6 +297,7 @@ static inline int kvm_read_guest_lock(struct kvm *kvm,
 	return ret;
 }
 
+#if ARM64_S390_COMMON == 1
 static inline int kvm_write_guest_lock(struct kvm *kvm, gpa_t gpa,
 				       const void *data, unsigned long len)
 {
@@ -307,6 +308,7 @@ static inline int kvm_write_guest_lock(struct kvm *kvm, gpa_t gpa,
 
 	return ret;
 }
+#endif /* ARM64_S390_COMMON == 1 */
 
 #define kvm_phys_to_vttbr(addr)		phys_to_ttbr(addr)
 

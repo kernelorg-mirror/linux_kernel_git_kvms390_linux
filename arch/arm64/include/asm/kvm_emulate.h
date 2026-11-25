@@ -546,12 +546,12 @@ static inline bool kvm_is_write_fault(struct kvm_vcpu *vcpu)
 	return esr_abt_is_write_fault(kvm_vcpu_get_esr(vcpu));
 }
 
-#endif /* ARM64_S390_COMMON == 1 */
-
 static inline unsigned long kvm_vcpu_get_mpidr_aff(struct kvm_vcpu *vcpu)
 {
 	return __vcpu_sys_reg(vcpu, MPIDR_EL1) & MPIDR_HWID_BITMASK;
 }
+
+#endif /* ARM64_S390_COMMON == 1 */
 
 /* In nVHE hyp code, registers are always in memory: use the raw accessors. */
 #if defined(__KVM_NVHE_HYPERVISOR__)

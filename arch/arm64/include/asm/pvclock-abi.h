@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0 */
 /* Copyright (C) 2019 Arm Ltd. */
+/* Whole file is shared with s390 */
 
 #ifndef __ASM_PVCLOCK_ABI_H
 #define __ASM_PVCLOCK_ABI_H
