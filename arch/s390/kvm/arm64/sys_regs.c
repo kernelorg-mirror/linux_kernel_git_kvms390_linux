@@ -77,6 +77,8 @@ static __always_inline u64 read_special_sr(const struct kvm_vcpu *vcpu,
 	case CNTV_CTL_EL0:	return vcpu->arch.sae_block.cntv_ctl;
 	case CONTEXTIDR_EL1:	return vcpu->arch.sae_block.contextidr_el1;
 	case SP_EL1:		return vcpu->arch.sae_block.sp_el1;
+	case CNTP_CVAL_EL0:	return vcpu->arch.ctxt.cntp_cval_el0;
+	case CNTV_CVAL_EL0:	return vcpu->arch.ctxt.cntv_cval_el0;
 	default:
 		WARN(true, "%s wants to read non-special register %x", __func__, reg);
 		return SR_INVALID;
@@ -91,8 +93,6 @@ static __always_inline u64 read_sr_from_vcpu(const struct kvm_vcpu *vcpu,
 	case AFSR0_EL1:		return _vcpu_read_sys_reg(vcpu, SYS_AFSR0_EL1);
 	case AFSR1_EL1:		return _vcpu_read_sys_reg(vcpu, SYS_AFSR1_EL1);
 	case CNTFRQ_EL0:	return _vcpu_read_sys_reg(vcpu, SYS_CNTFRQ_EL0);
-	case CNTP_CVAL_EL0:	return _vcpu_read_sys_reg(vcpu, SYS_CNTP_CVAL_EL0);
-	case CNTV_CVAL_EL0:	return _vcpu_read_sys_reg(vcpu, SYS_CNTV_CVAL_EL0);
 	case DISR_EL1:		return _vcpu_read_sys_reg(vcpu, SYS_DISR_EL1);
 	case MIDR_EL1:		return _vcpu_read_sys_reg(vcpu, SYS_MIDR_EL1);
 	case OSLSR_EL1:		return _vcpu_read_sys_reg(vcpu, SYS_OSLSR_EL1);
@@ -160,6 +160,8 @@ static __always_inline void write_special_sr(struct kvm_vcpu *vcpu, u64 val,
 	case SP_EL1:		vcpu->arch.sae_block.sp_el1 = val;		break;
 	case ELR_EL1:		vcpu->arch.ctxt.elr_el1 = val;			break;
 	case SPSR_EL1:		vcpu->arch.ctxt.spsr_el1 = val;			break;
+	case CNTP_CVAL_EL0:	vcpu->arch.ctxt.cntp_cval_el0 = val;		break;
+	case CNTV_CVAL_EL0:	vcpu->arch.ctxt.cntv_cval_el0 = val;		break;
 	default:
 		WARN(true, "%s wants to write non-special register %x", __func__, reg);
 	}
@@ -173,8 +175,6 @@ static __always_inline void write_sr_to_vcpu(struct kvm_vcpu *vcpu, u64 val,
 	case AFSR0_EL1:		_vcpu_write_sys_reg(vcpu, val, SYS_AFSR0_EL1);		break;
 	case AFSR1_EL1:		_vcpu_write_sys_reg(vcpu, val, SYS_AFSR1_EL1);		break;
 	case CNTFRQ_EL0:	_vcpu_write_sys_reg(vcpu, val, SYS_CNTFRQ_EL0);		break;
-	case CNTP_CVAL_EL0:	_vcpu_write_sys_reg(vcpu, val, SYS_CNTP_CVAL_EL0);	break;
-	case CNTV_CVAL_EL0:	_vcpu_write_sys_reg(vcpu, val, SYS_CNTV_CVAL_EL0);	break;
 	case DISR_EL1:		_vcpu_write_sys_reg(vcpu, val, SYS_DISR_EL1);		break;
 	case MIDR_EL1:		_vcpu_write_sys_reg(vcpu, val, SYS_MIDR_EL1);		break;
 	case PAR_EL1:		_vcpu_write_sys_reg(vcpu, val, SYS_PAR_EL1);		break;

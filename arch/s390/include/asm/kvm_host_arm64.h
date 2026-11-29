@@ -68,6 +68,10 @@ struct kvm_cpu_context {
 	/* shadowed sysregs to comply with arm64 infrastructure */
 	u64 elr_el1;
 	u64 spsr_el1;
+
+	/* shadowed timer sysregs */
+	u64 cntp_cval_el0;
+	u64 cntv_cval_el0;
 };
 
 struct kvm_vcpu_arch {
@@ -329,6 +333,8 @@ enum vcpu_sysreg {
 	MPIDR_EL1,
 	ELR_EL1,
 	SPSR_EL1,
+	CNTP_CVAL_EL0,
+	CNTV_CVAL_EL0,
 	),
 
 	/* EL 0,1 register from save area in order of appearance */
@@ -337,8 +343,6 @@ enum vcpu_sysreg {
 	AFSR0_EL1,
 	AFSR1_EL1,
 	CNTFRQ_EL0,
-	CNTP_CVAL_EL0,
-	CNTV_CVAL_EL0,
 	DISR_EL1,
 	MIDR_EL1,
 	OSLSR_EL1,
