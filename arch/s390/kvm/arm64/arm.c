@@ -447,6 +447,24 @@ static noinstr void arm_vcpu_enter_exit(phys_addr_t sae_block)
 	guest_timing_exit_irqoff();
 }
 
+/* Copy all shadowed registers (EL 0/1/2) from the shadow copy to HW */
+static void kvm_arm_restore_shadowed_regs(struct kvm_vcpu *vcpu)
+{
+	vcpu_write_host_sys_reg(vcpu, vcpu->arch.hcr_el2, SYS_HCR_EL2);
+	vcpu_write_host_sys_reg(vcpu, vcpu->arch.hcrx_el2, SYS_HCRX_EL2);
+	vcpu_write_host_sys_reg(vcpu, vcpu->arch.mpidr, SYS_VMPIDR_EL2);
+	_vcpu_write_sys_reg(vcpu, vcpu->arch.ctxt.elr_el1, SYS_ELR_EL1);
+	_vcpu_write_sys_reg(vcpu, vcpu->arch.ctxt.spsr_el1, SYS_SPSR_EL1);
+}
+
+/* Copy all shadowed registers (El 0/1) from HW to the shadow copy */
+static void kvm_arm_save_shadowed_regs(struct kvm_vcpu *vcpu)
+{
+	/* There is no EL2 in the guest -> they cannot be modified */
+	vcpu->arch.ctxt.elr_el1 = _vcpu_read_sys_reg(vcpu, SYS_ELR_EL1);
+	vcpu->arch.ctxt.spsr_el1 = _vcpu_read_sys_reg(vcpu, SYS_SPSR_EL1);
+}
+
 /** kvm_arch_vcpu_ioctl_run() - run arm64 vCPU
  *
  * Execute arm64 guest instructions using SAE.
@@ -516,16 +534,10 @@ int kvm_arch_vcpu_ioctl_run(struct kvm_vcpu *vcpu)
 		trace_kvm_entry(*vcpu_pc(vcpu));
 
 		kvm_adjust_pc(vcpu);
-		vcpu_write_host_sys_reg(vcpu, vcpu->arch.hcr_el2, SYS_HCR_EL2);
-		vcpu_write_host_sys_reg(vcpu, vcpu->arch.hcrx_el2, SYS_HCRX_EL2);
-		vcpu_write_host_sys_reg(vcpu, vcpu->arch.mpidr, SYS_VMPIDR_EL2);
-		_vcpu_write_sys_reg(vcpu, vcpu->arch.ctxt.elr_el1, SYS_ELR_EL1);
-		_vcpu_write_sys_reg(vcpu, vcpu->arch.ctxt.spsr_el1, SYS_SPSR_EL1);
 
+		kvm_arm_restore_shadowed_regs(vcpu);
 		arm_vcpu_enter_exit(virt_to_phys(&vcpu->arch.sae_block));
-
-		vcpu->arch.ctxt.elr_el1 = _vcpu_read_sys_reg(vcpu, SYS_ELR_EL1);
-		vcpu->arch.ctxt.spsr_el1 = _vcpu_read_sys_reg(vcpu, SYS_SPSR_EL1);
+		kvm_arm_save_shadowed_regs(vcpu);
 
 		vcpu->mode = OUTSIDE_GUEST_MODE;
 		vcpu->stat.exits++;
